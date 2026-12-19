@@ -480,3 +480,13 @@ def test_model_version_names_the_blend_decay():
     # Live forecasts from different blends must not share a label (decay 6 ran as plain v4).
     assert fc.MODEL_VERSION == "lgbm-direct-v4.1"
     assert fc.FALLBACK_VERSION == "lgbm-direct-v4.1-fallback"
+
+
+def test_live_issue_time_follows_this_runs_neso_snapshot_only():
+    now = pd.Timestamp("2026-12-19 21:20", tz="UTC")
+    snap = pd.Timestamp("2026-12-19 21:00", tz="UTC")
+    assert fc.live_issue_time(snap, now) == snap  # same run: join exactly with NESO
+    # NESO empty since 15:00: issue now, not at the stale snapshot time.
+    stale = pd.Timestamp("2026-12-19 15:00", tz="UTC")
+    assert fc.live_issue_time(stale, now) == pd.Timestamp("2026-12-19 21:00", tz="UTC")
+    assert fc.live_issue_time(None, now) == pd.Timestamp("2026-12-19 21:00", tz="UTC")
