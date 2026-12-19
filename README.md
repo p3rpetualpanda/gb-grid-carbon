@@ -57,17 +57,23 @@ construction and untested; training weather is Open-Meteo's historical forecast,
 to a short-range forecast than a true 48 h one. Details:
 [`docs/backtest.md`](docs/backtest.md).
 
-**Live so far (`lgbm-direct-v4`, 20 Oct – 1 Nov 2026).** Over 186 forecasts and 16,398 scored
-half-hours, our MAE is **16.2 gCO₂/kWh against NESO's 28.1**. We are ahead at every lead band,
-by most at 12–24 h (14.7 vs 30.1) and least at 0–6 h (14.7 vs 17.4). At 24–48 h our live MAE
-(18.0) is lower than the backtest's (19.6), but 13 days is too few to say the backtest's
-long-lead weather is not optimistic. Our bias is −1.0; NESO's is −22.9. Picking the greenest 3 h window from each fully
-scored forecast, ours lands 4.3 gCO₂/kWh above the true best on average, NESO's 16.0. Caveats:
-13 days is too few for a confidence interval (`analysis/live_bias.py` needs 45), and single days
-swing it: our daily bias ran from −21.0 to +26.2. 22 Oct was our worst day (MAE 28.5) because
-the weather forecast issued two days earlier had the wind dropping too soon. On 28–30 Oct both
-forecasts came in too low, NESO by more (MAE 42–50 vs our 15–23), as wind fell from 41 to 16 km/h
-over 27–29 Oct and the 1–2 day weather forecast had it too windy (same cause as 22 Oct, opposite sign).
+**Live so far (`lgbm-direct-v4`, issued 20 Oct 09:39 UTC – 1 Nov 14:00 UTC 2026).** Over 188
+forecasts and 18,048 scored half-hours (targets 20 Oct – 3 Nov), our MAE is **15.6 gCO₂/kWh
+against NESO's 28.5**, and we were closer to the actual in 75.0% of half-hours. We are ahead at
+every lead band, by most at 12–24 h (14.5 vs 30.5) and least at 0–6 h (14.6 vs 17.3, closer 54.3%
+of the time). At 24–48 h our live MAE (16.7) is lower than the backtest's (19.6), but 15 days is too
+few to say the backtest's long-lead weather is not optimistic. Our bias is −0.4; NESO's is −23.7.
+Picking the greenest 3 h window from each fully scored forecast, ours lands 3.8 gCO₂/kWh above the
+true best on average, NESO's 15.0. We beat NESO on the daily MAE on 13 of the 15 target days.
+Caveats: the window starts when the NESO embedded backfill on MotherDuck finished (earlier v4
+issues trained without NESO history); 15 days is too few for a confidence interval
+(`analysis/live_bias.py` needs 45); NESO is stored only as its final forecast, so its long-lead
+numbers are the weakest comparison here; and single days swing it: our daily bias ran from −21.0 to
++26.2. 22 Oct was our worst day (MAE 28.5, and NESO's 22.7 beat us) because the weather forecast
+issued two days earlier had the wind dropping too soon. On 28–30 Oct both forecasts came in too
+low, NESO by more (MAE 42–50 vs our 15–23), as wind fell from 41 to 16 km/h over 27–29 Oct and the
+1–2 day weather forecast had it too windy (same cause as 22 Oct, opposite sign). The v4.1 label
+(persistence decay 2) runs from 1 Nov and is judged separately.
 
 **NESO forecasts as inputs.** NESO's embedded wind/solar forecasts (always the vintage published
 before each forecast) cut the backtest MAE from <!-- bt:previous_model_mae -->26.9<!-- /bt --> to <!-- bt:v3_model_mae -->20.8<!-- /bt -->. NESO's transmission wind

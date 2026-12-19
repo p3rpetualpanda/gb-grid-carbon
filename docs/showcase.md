@@ -81,8 +81,11 @@ enforce all three.
 **Your model loses to NESO in the backtest. Why is that OK?**
 The API only keeps NESO's final forecast, likely made shortly before the half-hour, and NESO also
 has generation schedules I don't. So the backtest comparison flatters NESO at long leads. The fair
-test is the live track record: both forecasts issued in the same run. My model's job is to beat
-naïve baselines (<!-- bt:improvement -->58%<!-- /bt --> better) and to be honest about where it stands.
+test is the live track record: both forecasts issued in the same run. Over 188 forecasts
+(20 Oct – 1 Nov 2026, 18,048 scored half-hours) my MAE is 15.6 against NESO's 28.5, and I was closer
+in 75.0% of half-hours; at 0-6 h it is close (14.6 vs 17.3, closer 54.3% of the time). That is 15
+days, too few for a confidence interval, and NESO is stored as its final forecast only. My model's
+job is to beat naïve baselines (<!-- bt:improvement -->58%<!-- /bt --> better) and to be honest about where it stands.
 
 **Tell me about a bug you found.**
 On day one the live forecast said ~170 when the last actual was 88 (the truth was 86). Two causes:
