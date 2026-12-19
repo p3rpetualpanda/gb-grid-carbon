@@ -638,3 +638,32 @@ and the baselines unchanged). README, showcase and the dashboard caption updated
   `%H:%M` with the date; the typical-day and heatmap axes use `slot_label(h24=True)`. Text, metrics
   and hover on the date charts stay AM/PM. The typical-day and heatmap hovers show the axis label,
   so they read 24-hour.
+
+## 9 Nov 2026: live v4 record written up, transmission wind checked
+
+- Live record refreshed in README and showcase (queried 9 Nov on MotherDuck, `fct_model_vs_official`,
+  `lgbm-direct-v4`, issues from 20 Oct 09:39 UTC, when the NESO embedded backfill finished): 188
+  forecasts, 18,048 scored half-hours, targets 20 Oct – 3 Nov. MAE 15.6 vs NESO 28.5, bias −0.4 vs
+  −23.7, closer in 75.0% of half-hours. By lead band (ours vs NESO): 0-6 h 14.6 vs 17.3 (closer
+  54.3%), 6-12 h 14.4 vs 25.0, 12-24 h 14.5 vs 30.5, 24-48 h 16.7 vs 31.2. Greenest-3 h regret 3.8 vs
+  15.0. Daily MAE: ahead on 13 of 15 UK target days; worse on 22 Oct and 26 Oct (16.0 vs 15.6).
+  Daily bias −21.0 to +26.2 (ours), −47.9 to −5.4 (NESO).
+- This replaces the 1 Nov figures (186 forecasts, 16,398 half-hours, 16.2 vs 28.1), which were queried
+  on 1 Nov, before the last v4 issues had scored. Still no interval (15 days, needs 45).
+- Transmission wind (`raw.neso_wind_14d_snapshots`): 275 snapshots from 18 Oct 17:00 to 9 Nov 15:00
+  UTC, 40,150 rows, no null forecast or capacity, up to 17 snapshots a day (8 a day since 3 Nov,
+  when runs went to every 3 h), each looking a median 1.5 days and at most 3 days ahead. Only 1,053 of the 17,551 grid
+  half-hours in the past year (6.0%) have a snapshot issued before them, so it is not enough history
+  to train on. Model not changed.
+
+## 19 Dec 2026: NESO forecast cut short, now flagged
+
+- NESO's `fw48h` returned only 13 half-hours (to 18:00 UTC) instead of the usual 96, so the
+  dashboard's NESO line stopped ~6 h out. Every snapshot in the local copy (6, to 1 Nov) had 96.
+  The run was green: the pipeline only refused an empty snapshot.
+- A snapshot under 24 h is still loaded (it cannot be re-fetched later) but goes in
+  `run["warnings"]` as `official_forecast_short`, so `check-warnings --runs 3` fails the workflow
+  if it repeats. Not a hard failure: that would also stop our own forecast. 24 h is a guess at
+  "clearly broken"; tighten it if a few hours' trim turns out to matter.
+- The app adds a caption under the main chart when NESO's line ends before 24 h.
+- Same day: NESO's column arrived as a nullable Int and crashed `best_forecast` (#62).
