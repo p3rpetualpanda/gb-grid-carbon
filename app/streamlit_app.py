@@ -194,6 +194,16 @@ def best_forecast(issue: pd.DataFrame) -> pd.Series:
     return neso.where(_shows_neso(issue), ours).set_axis(issue["period_from"])
 
 
+def neso_forecast_end(issue: pd.DataFrame) -> pd.Timestamp | None:
+    """End of NESO's forecast in this issue if it stops short of 24 h, else None.
+
+    NESO's fw48h normally runs 48 h; on 19 Dec 2026 it stopped ~6 h out."""
+    published = issue.loc[issue["neso_gco2_kwh"].notna()]
+    if published.empty or published["lead"].max() >= 48:
+        return None
+    return published["period_from"].max() + pd.Timedelta(minutes=30)
+
+
 MIN_SCORED = 100  # scored half-hours a model version needs in a band before its own MAE is used
 
 
@@ -433,6 +443,11 @@ def main() -> None:
                 source = (f"the lead time with the lowest live error: {bands.our_mae.idxmin()} "
                           f"ahead for ours, {bands.neso_mae.idxmin()} for NESO's. Where that "
                           "lead has none, the next best is used")  # fmt: skip
+            if (neso_end := neso_forecast_end(latest_issue)) is not None:
+                end = uk(neso_end)
+                until = f"{end:%a} {clock(end.hour, end.minute)}"
+                st.caption(f"NESO has published its forecast only up to {until}, so its dotted "
+                           "line stops there.")  # fmt: skip
             st.caption(f"Dashed lines: our (orange) and NESO's (green) forecasts for the last "
                        f"36 h, each from {source}. The lead is chosen by its average error, not "
                        "by how close it came to the actual.")  # fmt: skip

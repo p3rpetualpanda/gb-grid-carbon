@@ -38,6 +38,15 @@ def test_best_forecast_handles_nullable_int_neso_column():
     assert app.best_forecast(issue).tolist() == [10.0, 20.0, 3.5, 4.5]
 
 
+def test_neso_forecast_end_only_when_neso_stops_early():
+    periods = pd.date_range("2026-12-19 12:00", periods=96, freq="30min", tz="UTC")
+    neso = [150.0] * 12 + [None] * 84  # NESO published 6 h, then nothing
+    issue = pd.DataFrame({"period_from": periods, "lead": range(1, 97), "neso_gco2_kwh": neso})
+    assert app.neso_forecast_end(issue) == pd.Timestamp("2026-12-19 18:00", tz="UTC")
+    assert app.neso_forecast_end(issue.assign(neso_gco2_kwh=150.0)) is None  # full 48 h
+    assert app.neso_forecast_end(issue.assign(neso_gco2_kwh=None)) is None  # none: no line at all
+
+
 def test_greenest_window_rejects_too_short_forecast():
     with pytest.raises(ValueError):
         app.greenest_window(SERIES, 8)

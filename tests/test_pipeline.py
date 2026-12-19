@@ -174,4 +174,31 @@ def test_snapshots_survive_a_neso_failure(con, monkeypatch):
     monkeypatch.setattr(pipeline.neso, "fetch_wind_14d_forecast", down)
     run = {"run_id": "r1", "rows_loaded": 0}
     assert pipeline.snapshot_forecasts(con, None, NOW, run) == 2  # official + weather
-    assert "neso_wind_14d" in run["warnings"][0]
+    assert any("neso_wind_14d" in w for w in run["warnings"])
+
+
+def official_snapshot(issued: datetime, hours: float) -> pd.DataFrame:
+    periods = pd.date_range(issued, periods=int(hours * 2), freq="30min", tz="UTC")
+    return pd.DataFrame({
+        "issued_at": pd.Timestamp(issued), "period_from": periods,
+        "period_to": periods + HALF_HOUR, "forecast": 120, "intensity_index": "moderate",
+    })  # fmt: skip
+
+
+@pytest.mark.parametrize(("hours", "short"), [(6, True), (23.5, True), (24, False), (48, False)])
+def test_snapshot_forecasts_flag_a_short_official_forecast(con, monkeypatch, hours, short):
+    # NESO published only ~6 h on 19 Dec 2026: load what came, but say so (check-warnings sees it).
+    issued = floor = datetime(2024, 6, 1, 12, 30, tzinfo=UTC)
+    monkeypatch.setattr(
+        pipeline.ci, "fetch_official_forecast", lambda c, now: official_snapshot(floor, hours)
+    )
+    monkeypatch.setattr(pipeline.wx, "fetch_weather_forecast", lambda c, now: weather_snapshot(NOW))
+    monkeypatch.setattr(pipeline.neso, "fetch_wind_14d_forecast", lambda c: pd.DataFrame())
+    run = {"run_id": "r1", "rows_loaded": 0}
+    pipeline.snapshot_forecasts(con, None, NOW, run)
+    n = con.execute("SELECT count(*) FROM raw.official_forecast_snapshots").fetchone()[0]
+    assert n == hours * 2  # loaded either way
+    flagged = [w for w in run.get("warnings", []) if w.startswith("official_forecast_short:")]
+    assert bool(flagged) == short
+    if short:
+        assert f"{hours:g} h" in flagged[0] and issued.isoformat()[:10] in flagged[0]
