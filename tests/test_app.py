@@ -29,6 +29,15 @@ def test_best_forecast_uses_neso_for_first_3h_when_present():
     assert out.tolist() == [10, 20, 3, 4] and out.index.equals(IDX[:4])
 
 
+def test_best_forecast_handles_nullable_int_neso_column():
+    # DuckDB can return NESO as a masked Int column; blending floats into it used to raise.
+    issue = pd.DataFrame({
+        "period_from": IDX[:4], "lead": [1, 6, 6, 7], "model_gco2_kwh": [1.5, 2.5, 3.5, 4.5],
+        "neso_gco2_kwh": pd.array([10, 20, None, 40], dtype="Int64"),
+    })  # fmt: skip
+    assert app.best_forecast(issue).tolist() == [10.0, 20.0, 3.5, 4.5]
+
+
 def test_greenest_window_rejects_too_short_forecast():
     with pytest.raises(ValueError):
         app.greenest_window(SERIES, 8)
