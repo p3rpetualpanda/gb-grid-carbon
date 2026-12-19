@@ -168,6 +168,23 @@ def load_incremental(
         return 0
 
 
+# NESO's fw48h normally has 96 half-hours. On 19 Dec 2026 it stopped ~6 h out and the run was
+# green. A short one is still loaded (it cannot be re-fetched) but goes in run["warnings"], so
+# check-warnings fails the workflow if it repeats.
+MIN_OFFICIAL_HOURS = 24
+
+
+def _flag_short_official(official: pd.DataFrame, run: dict) -> None:
+    issued = official["issued_at"].iloc[0]
+    hours = (official["period_to"].max() - issued) / pd.Timedelta(hours=1)
+    if hours < MIN_OFFICIAL_HOURS:
+        log.warning("official forecast covers only %.1f h", hours)
+        run.setdefault("warnings", []).append(
+            f"official_forecast_short: NESO's forecast issued {issued.isoformat()} covers "
+            f"only {hours:g} h of 48"
+        )
+
+
 def snapshot_forecasts(
     con: duckdb.DuckDBPyConnection, client: ApiClient, now: datetime, run: dict
 ) -> int:
@@ -175,6 +192,7 @@ def snapshot_forecasts(
     official = ci.fetch_official_forecast(client, now)
     if official.empty:  # upsert would accept it and the run would be green
         raise ValueError("official forecast snapshot came back empty")
+    _flag_short_official(official, run)
     official_n = upsert(
         con,
         "raw.official_forecast_snapshots",
