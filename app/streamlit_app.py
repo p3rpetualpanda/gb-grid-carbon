@@ -188,8 +188,10 @@ def _shows_neso(issue: pd.DataFrame) -> pd.Series:
 
 def best_forecast(issue: pd.DataFrame) -> pd.Series:
     """Per half-hour: NESO's forecast for the first 3 h (when it has one), ours after that."""
-    blended = issue["neso_gco2_kwh"].where(_shows_neso(issue), issue["model_gco2_kwh"])
-    return blended.set_axis(issue["period_from"]).astype(float)
+    # Cast first: DuckDB can hand back NESO as a nullable Int column, and pandas refuses to
+    # write our float forecast into it ("cannot safely cast non-equivalent float64 to int64").
+    neso, ours = issue["neso_gco2_kwh"].astype(float), issue["model_gco2_kwh"].astype(float)
+    return neso.where(_shows_neso(issue), ours).set_axis(issue["period_from"])
 
 
 MIN_SCORED = 100  # scored half-hours a model version needs in a band before its own MAE is used
