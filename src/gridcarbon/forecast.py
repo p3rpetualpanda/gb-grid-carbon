@@ -250,6 +250,17 @@ def backtest(
     return pd.concat(out, ignore_index=True).dropna(subset=["y"])
 
 
+def live_issue_time(snap, now) -> pd.Timestamp:
+    """This run's NESO snapshot time, so the two forecasts join exactly; else now.
+
+    A snapshot over an hour old is from an earlier run (NESO came back empty, as on 19 Dec 2026):
+    reusing it would stamp this forecast with a stale issue time."""
+    now = pd.Timestamp(now).tz_convert(UTC)
+    if snap is not None and now - pd.Timestamp(snap).tz_convert(UTC) <= pd.Timedelta(hours=1):
+        return pd.Timestamp(snap).tz_convert(UTC).floor("30min")
+    return now.floor("30min")
+
+
 def predict_live(con, now: datetime) -> pd.DataFrame:
     """Train on all history, then forecast the next 48 h from the latest weather snapshot.
 
@@ -258,9 +269,8 @@ def predict_live(con, now: datetime) -> pd.DataFrame:
     """
     grid, wx_hist = load_history(con)
     hols = holidays()
-    # Issue at the same time as this run's NESO snapshot, so the two forecasts join exactly.
     snap = con.sql("select max(issued_at) from raw.official_forecast_snapshots").fetchone()[0]
-    issue = pd.Timestamp(snap if snap is not None else now).tz_convert(UTC).floor("30min")
+    issue = live_issue_time(snap, now)
     neso = load_neso_forecasts(con)
     wx_live = (
         con.sql(

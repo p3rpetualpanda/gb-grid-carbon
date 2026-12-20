@@ -136,9 +136,10 @@ def test_optional_dataset_does_not_swallow_a_warehouse_error(con):
         pipeline.load_incremental(con, None, ds, NOW, 3, run)
 
 
-@pytest.mark.parametrize("empty", ["official", "weather"])
+@pytest.mark.parametrize("empty", ["weather"])
 def test_snapshot_forecasts_refuse_an_empty_response(con, monkeypatch, empty):
-    # A snapshot cannot be re-fetched later, so an empty one must fail the run, not pass quietly.
+    # Weather is a model input: an empty snapshot must fail the run, not pass quietly.
+    # (An empty NESO snapshot is a warning instead: see the test below.)
     official = pd.DataFrame({
         "issued_at": pd.to_datetime([NOW], utc=True),
         "period_from": pd.to_datetime([NOW], utc=True),
@@ -202,3 +203,18 @@ def test_snapshot_forecasts_flag_a_short_official_forecast(con, monkeypatch, hou
     assert bool(flagged) == short
     if short:
         assert f"{hours:g} h" in flagged[0] and issued.isoformat()[:10] in flagged[0]
+
+
+def test_empty_official_forecast_is_a_warning_and_the_run_goes_on(con, monkeypatch):
+    # 19 Dec 2026: NESO's fw48h went from ~6 h to empty and every run failed before dbt and the
+    # forecast. NESO is only our benchmark, so record it (check-warnings fails if it repeats).
+    monkeypatch.setattr(
+        pipeline.ci, "fetch_official_forecast", lambda c, now: official_snapshot(NOW, 1).iloc[0:0]
+    )
+    monkeypatch.setattr(pipeline.wx, "fetch_weather_forecast", lambda c, now: weather_snapshot(NOW))
+    monkeypatch.setattr(pipeline.neso, "fetch_wind_14d_forecast", lambda c: pd.DataFrame())
+    run = {"run_id": "r1", "rows_loaded": 0}
+    pipeline.snapshot_forecasts(con, None, NOW, run)
+    assert con.execute("SELECT count(*) FROM raw.official_forecast_snapshots").fetchone()[0] == 0
+    assert con.execute("SELECT count(*) FROM raw.weather_forecast_snapshots").fetchone()[0] == 1
+    assert any(w.startswith("official_forecast_short:") and "empty" in w for w in run["warnings"])

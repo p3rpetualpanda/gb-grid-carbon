@@ -190,16 +190,25 @@ def snapshot_forecasts(
 ) -> int:
     """Append the forecasts as they look right now. These cannot be re-fetched later."""
     official = ci.fetch_official_forecast(client, now)
-    if official.empty:  # upsert would accept it and the run would be green
-        raise ValueError("official forecast snapshot came back empty")
-    _flag_short_official(official, run)
-    official_n = upsert(
-        con,
-        "raw.official_forecast_snapshots",
-        official,
-        ("issued_at", "period_from"),
-        run["run_id"],
-    )
+    if official.empty:
+        # NESO's forecast is our benchmark, not a model input: on 19 Dec 2026 it came back empty
+        # for hours and failing here stopped dbt and our forecast too. Warn (check-warnings fails
+        # the workflow if it repeats) and carry on.
+        log.warning("official forecast snapshot came back empty")
+        run.setdefault("warnings", []).append(
+            f"official_forecast_short: NESO's forecast came back empty at "
+            f"{floor_half_hour(ensure_utc(now)).isoformat()}"
+        )
+        official_n = 0
+    else:
+        _flag_short_official(official, run)
+        official_n = upsert(
+            con,
+            "raw.official_forecast_snapshots",
+            official,
+            ("issued_at", "period_from"),
+            run["run_id"],
+        )
     run["rows_loaded"] += official_n  # counted now: the weather fetch below may fail
     weather = wx.fetch_weather_forecast(client, now)
     if weather.empty:
