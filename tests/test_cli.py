@@ -87,3 +87,24 @@ def test_check_warnings_needs_a_full_window_of_runs(runner):
     con = cli.connect(None)
     add_run(con, "2026-11-01", "neso_embedded_forecast: ValueError: layout")
     assert runner.invoke(cli.app, ["check-warnings", "--runs", "3"]).exit_code == 0
+
+
+@pytest.mark.parametrize("name", ["official_forecast_short", "actuals_stale"])
+def test_check_warnings_only_annotates_a_lasting_neso_outage(runner, name):
+    # NESO's Carbon Intensity API froze 19-21 Dec 2026. The forecast now runs without it, so a
+    # repeat is a yellow GitHub annotation, not a red run: red means our pipeline needs a fix.
+    con = cli.connect(None)
+    for day in (1, 2, 3):
+        add_run(con, f"2026-11-0{day}", f"{name}: NESO stopped")
+    result = runner.invoke(cli.app, ["check-warnings", "--runs", "3"])
+    assert result.exit_code == 0
+    assert result.output.startswith("::warning::") and name in result.output
+
+
+def test_check_warnings_still_fails_on_anything_else_beside_an_outage(runner):
+    con = cli.connect(None)
+    for day in (1, 2, 3):
+        add_run(con, f"2026-11-0{day}", "actuals_stale: x; neso_embedded_forecast: ValueError: y")
+    result = runner.invoke(cli.app, ["check-warnings", "--runs", "3"])
+    assert result.exit_code != 0
+    assert "neso_embedded_forecast" in result.output
