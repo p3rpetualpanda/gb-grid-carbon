@@ -230,10 +230,16 @@ def test_annual_summary_flags_part_years_and_decarbonisation_skips_them():
     assert app.decarbonisation(summary.iloc[:2]) is None  # one full year at most
 
 
-def test_model_label_strips_the_fallback_suffix():
-    assert app.model_label("lgbm-direct-v4.1") == ("lgbm-direct-v4.1", False)
-    assert app.model_label("lgbm-direct-v4.1-fallback") == ("lgbm-direct-v4.1", True)
-    assert app.model_label(None) == ("unknown", False)
+def test_model_label_strips_the_mode_suffixes():
+    assert app.model_label("lgbm-direct-v4.1") == ("lgbm-direct-v4.1", False, False)
+    assert app.model_label("lgbm-direct-v4.1-fallback") == ("lgbm-direct-v4.1", True, False)
+    assert app.model_label("lgbm-direct-v4.1-no-actuals") == ("lgbm-direct-v4.1", False, True)
+    assert app.model_label("lgbm-direct-v4.1-fallback-no-actuals") == (
+        "lgbm-direct-v4.1",
+        True,
+        True,
+    )
+    assert app.model_label(None) == ("unknown", False, False)
 
 
 def test_month_span_names_the_years_the_window_draws_on():
