@@ -10,12 +10,27 @@ sources:
         warn_after: {count: 6, period: hour}
         error_after: {count: 24, period: hour}
     tables:
+      # The three Carbon Intensity API feeds warn only: when NESO stops publishing (19-21 Dec
+      # 2026) the forecast runs without actuals instead of the run stopping here. A lasting stall
+      # is still caught: the pipeline records actuals_stale and check-warnings turns the run red.
       - name: intensity_national
         description: National half-hourly forecast + actual carbon intensity (gCO2/kWh).
+        config:
+          freshness:
+            warn_after: {count: 6, period: hour}
+            error_after: null
       - name: generation_mix
         description: National generation mix, one row per half-hour per fuel.
+        config:
+          freshness:
+            warn_after: {count: 6, period: hour}
+            error_after: null
       - name: intensity_regional
         description: Regional forecast intensity; regions 15-18 are aggregates.
+        config:
+          freshness:
+            warn_after: {count: 6, period: hour}
+            error_after: null
       - name: official_forecast_snapshots
         description: NESO 48h forecast as captured at each pipeline run (issued_at).
         # Benchmark only, not a model input: NESO's fw48h can come back empty for hours (19 Dec

@@ -490,3 +490,39 @@ def test_live_issue_time_follows_this_runs_neso_snapshot_only():
     stale = pd.Timestamp("2026-12-19 15:00", tz="UTC")
     assert fc.live_issue_time(stale, now) == pd.Timestamp("2026-12-19 21:00", tz="UTC")
     assert fc.live_issue_time(None, now) == pd.Timestamp("2026-12-19 21:00", tz="UTC")
+
+
+def stale_actuals(monkeypatch, issue, hours: float) -> None:
+    """Actuals stop `hours` before the issue (NESO's API froze for days from 19 Dec 2026)."""
+    grid = spine(20)
+    grid.loc[grid.index >= issue - pd.Timedelta(hours=hours), "y"] = np.nan
+    wx_hist = hourly_weather(20)
+    monkeypatch.setattr(fc, "load_history", lambda con: (grid, wx_hist[wx_hist.index < issue]))
+
+
+def test_predict_live_drops_actual_inputs_when_neso_actuals_stop(monkeypatch, caplog):
+    con, issue, seen = live_setup(monkeypatch, covered=fc.HORIZON)
+    stale_actuals(monkeypatch, issue, hours=40)
+    out = fc.predict_live(con, issue.to_pydatetime())
+    assert len(out) == fc.HORIZON
+    assert not set(fc.ACTUAL_FEATURES) & set(seen["X"].columns)
+    # Everything else is kept: calendar, weather, wind points, NESO's embedded forecasts.
+    assert set(seen["X"].columns) == set(fc.FEATURES) - set(fc.ACTUAL_FEATURES)
+    assert (out["model_version"] == fc.MODEL_VERSION + fc.NO_ACTUALS_SUFFIX).all()
+    assert "no actuals" in caplog.text
+
+
+def test_predict_live_no_actuals_also_combines_with_the_base_fallback(monkeypatch):
+    con, issue, seen = live_setup(monkeypatch, covered=fc.HORIZON, snapshot_skips="thames_offshore")
+    stale_actuals(monkeypatch, issue, hours=40)
+    out = fc.predict_live(con, issue.to_pydatetime())
+    assert set(seen["X"].columns) == set(fc.BASE_FEATURES) - set(fc.ACTUAL_FEATURES)
+    assert (out["model_version"] == fc.FALLBACK_VERSION + fc.NO_ACTUALS_SUFFIX).all()
+
+
+def test_predict_live_keeps_the_full_model_for_a_short_publication_delay(monkeypatch):
+    con, issue, seen = live_setup(monkeypatch, covered=fc.HORIZON)
+    stale_actuals(monkeypatch, issue, hours=3)  # late, not stopped
+    out = fc.predict_live(con, issue.to_pydatetime())
+    assert (out["model_version"] == fc.MODEL_VERSION).all()
+    assert set(fc.ACTUAL_FEATURES) <= set(seen["X"].columns)

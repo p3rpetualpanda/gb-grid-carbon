@@ -36,6 +36,12 @@ BASE_FEATURES = [
     "last_actual", "mean_24h", "lag_day", "lag_week",
     "wind_speed", "solar_radiation", "temperature",
 ]  # fmt: skip
+# Inputs built from NESO's published actuals (Carbon Intensity API). When those stop for longer
+# than ACTUALS_MAX_AGE (19-21 Dec 2026: nothing after 18:00 UTC for days), the live forecast is
+# trained and run without them, labelled with NO_ACTUALS_SUFFIX.
+ACTUAL_FEATURES = ["last_actual", "mean_24h", "lag_day", "lag_week"]
+ACTUALS_MAX_AGE = pd.Timedelta(hours=6)  # a late publication is normal; this long is an outage
+NO_ACTUALS_SUFFIX = "-no-actuals"
 # Inputs from NESO's own forecasts (raw.neso_*), each the latest vintage made at least NESO_LAG
 # before issue.
 NESO_FEATURES = ["neso_wind_mw", "neso_embedded_wind_mw", "neso_embedded_solar_mw"]
@@ -288,8 +294,7 @@ def predict_live(con, now: datetime) -> pd.DataFrame:
     rows = features(
         grid, wx_live.combine_first(wx_hist), pd.DatetimeIndex([issue]), hols, neso, NESO_MAX_AGE
     )
-    # The base inputs are never allowed to fall back, so a gap in them (stalled actuals, missing
-    # weather) must at least show in the log.
+    # A gap in the base inputs (late actuals, missing weather) must at least show in the log.
     base_nan = rows[BASE_FEATURES].isna().sum()
     if base_nan.any():
         log.warning("base inputs missing at issue %s: %s", issue, base_nan[base_nan > 0].to_dict())
@@ -304,6 +309,14 @@ def predict_live(con, now: datetime) -> pd.DataFrame:
         cols, version = BASE_FEATURES, FALLBACK_VERSION
         log.warning("forecast falls back to %s; leads missing per input: %s", version,
                     missing[missing > 0].to_dict())  # fmt: skip
+    # NESO's actuals stopped (not just late): every actual-based input is gone or stale, and the
+    # full model never trained without them. Train and run one that doesn't use them.
+    newest = grid["y"].last_valid_index()
+    if newest is None or issue - newest > ACTUALS_MAX_AGE:
+        cols = [c for c in cols if c not in ACTUAL_FEATURES]
+        version += NO_ACTUALS_SUFFIX
+        log.warning("forecast runs with no actuals as %s: newest actual %s, issue %s", version,
+                    newest, issue)  # fmt: skip
     train = training_rows(grid, wx_hist, hols, issue, neso)
     # Training rows before NESO's archives start have NaN inputs while live rows never do: log
     # the share covered so a thin history shows up in the pipeline log.

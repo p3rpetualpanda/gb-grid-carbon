@@ -15,6 +15,7 @@ from gridcarbon.pipeline import (
     BACKFILL_DEFAULT,
     DATASETS,
     INCREMENTAL_DEFAULT,
+    flag_stale_actuals,
     load_incremental,
     load_range,
     snapshot_forecasts,
@@ -125,6 +126,7 @@ def incremental(
                 logging.getLogger(__name__).exception("forecast snapshot failed")
         for name in names:
             load_incremental(con, client, DATASETS[name], now, lookback, run)
+        flag_stale_actuals(con, now, run)
         if snapshot_error:
             raise snapshot_error
     typer.echo(f"Incremental finished: {run['rows_loaded']:,} rows (run {run['run_id']}).")

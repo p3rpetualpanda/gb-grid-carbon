@@ -103,12 +103,15 @@ def decarbonisation(summary: pd.DataFrame) -> tuple[int, int, float] | None:
     return int(first.year), int(last.year), float(1 - last.g / first.g)
 
 
-def model_label(version: str | None) -> tuple[str, bool]:
-    """The model version without the fallback suffix, and whether the issue ran in fallback mode
-    (base features only, because a NESO or wind-point input was missing)."""
+def model_label(version: str | None) -> tuple[str, bool, bool]:
+    """The model version without its mode suffixes, whether the issue ran in fallback mode (base
+    features only, because a NESO or wind-point input was missing), and whether it ran without
+    actuals (NESO stopped publishing them, as on 19-21 Dec 2026)."""
     if not version:
-        return "unknown", False
-    return version.removesuffix("-fallback"), version.endswith("-fallback")
+        return "unknown", False, False
+    no_actuals = version.endswith("-no-actuals")
+    version = version.removesuffix("-no-actuals")
+    return version.removesuffix("-fallback"), version.endswith("-fallback"), no_actuals
 
 
 MAX_TASK_H = 8  # the longest task length offered
@@ -380,12 +383,15 @@ def main() -> None:
             start, mean = greenest_window(advice, 3)
             c2.metric(f"Cleanest 3 h in the {span} starts", hhmm(start))
             c3.metric("Forecast intensity in that window", f"{mean:.0f} gCO₂/kWh")
-            version, fallback = model_label(issue_meta.v)
+            version, fallback, no_actuals = model_label(issue_meta.v)
             st.caption(
                 f"Latest forecast issued {hhmm(issue_meta.t)} UK time by model {version}"
                 + (" (fallback: base inputs only, a NESO or wind input was missing)"
                    if fallback else "")
                 + "."
+                + (" NESO has published no actual carbon intensity for over 6 hours, so this "
+                   "forecast uses only the calendar, the weather and NESO's wind and solar "
+                   "forecasts, and is less accurate than usual." if no_actuals else "")
             )  # fmt: skip
             past = q("""
                 select period_from, actual_gco2_kwh from marts.fct_grid_halfhourly
@@ -750,7 +756,7 @@ def main() -> None:
                            "model versions scored so far")  # fmt: skip
             c2.metric("NESO's forecast is typically off by", f"{overall.neso_mae:.0f} gCO₂/kWh")
             c3.metric("Half-hours where ours was closer", f"{overall.we_closer:.0f}%")
-            version, _ = model_label(issue_meta.v)
+            version, _, _ = model_label(issue_meta.v)
             share = current["n"].sum() / overall.n if not current.empty else 0
             scored_by = (f"has scored {current['n'].sum():,.0f} ({share:.0%}) of these "
                          f"{overall.n:,.0f} half-hours; the rest are earlier versions"

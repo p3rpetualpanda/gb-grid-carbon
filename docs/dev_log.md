@@ -667,3 +667,22 @@ and the baselines unchanged). README, showcase and the dashboard caption updated
   "clearly broken"; tighten it if a few hours' trim turns out to matter.
 - The app adds a caption under the main chart when NESO's line ends before 24 h.
 - Same day: NESO's column arrived as a nullable Int and crashed `best_forecast` (#62).
+
+## 21 Dec 2026: the forecast runs without NESO's actuals when they stop
+
+- NESO's Carbon Intensity API has published nothing since 19 Dec 18:00 UTC: no actuals, no
+  generation mix, no regional data, and an empty 48 h forecast. From 20 Dec 18:17 every run failed
+  at dbt source freshness (24 h without new rows), so dbt, the forecast and scoring were skipped.
+- When the newest actual is over 6 h old before the issue (`ACTUALS_MAX_AGE`; a late publication is
+  normal, this long is an outage), `predict_live` trains and runs the model without the four
+  actual-based inputs (`last_actual`, `mean_24h`, `lag_day`, `lag_week`) and labels it
+  `-no-actuals` (`lgbm-direct-v4.1-no-actuals`, or `-fallback-no-actuals` if a NESO or wind input
+  is also missing). Calendar, weather, wind points and NESO's embedded forecasts are kept; the
+  persistence blend already skips a missing last actual. The full model is never run on inputs it
+  never trained without.
+- The run carries on: the three Carbon Intensity API sources warn on freshness instead of erroring,
+  and the pipeline records `actuals_stale` so check-warnings still turns the workflow red if the
+  outage lasts 3 runs. The dashboard caption says when a forecast ran without actuals.
+- Not measured yet: how much accuracy the no-actuals model loses. Expect most of it at short
+  leads, where the last actual carries the most weight. Next backtest: add it as a variant
+  (`backtest(variants=...)`) to put a number on it.

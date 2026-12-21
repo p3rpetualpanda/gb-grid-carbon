@@ -6,7 +6,7 @@ import pytest
 
 from gridcarbon import pipeline
 from gridcarbon.load import DuplicateKeyError, upsert
-from gridcarbon.timeutils import HALF_HOUR
+from gridcarbon.timeutils import HALF_HOUR, floor_half_hour
 
 NOW = datetime(2024, 6, 1, 12, 47, tzinfo=UTC)
 INTENSITY = pipeline.DATASETS["intensity"]
@@ -218,3 +218,21 @@ def test_empty_official_forecast_is_a_warning_and_the_run_goes_on(con, monkeypat
     assert con.execute("SELECT count(*) FROM raw.official_forecast_snapshots").fetchone()[0] == 0
     assert con.execute("SELECT count(*) FROM raw.weather_forecast_snapshots").fetchone()[0] == 1
     assert any(w.startswith("official_forecast_short:") and "empty" in w for w in run["warnings"])
+
+
+@pytest.mark.parametrize(("age_h", "stale"), [(2, False), (6, False), (6.5, True), (50, True)])
+def test_stale_national_actuals_are_a_warning(con, age_h, stale):
+    # NESO's Carbon Intensity API froze from 19 Dec 2026 18:00 UTC; the run goes on (the forecast
+    # drops its actual inputs) but check-warnings turns it red if it lasts.
+    last = floor_half_hour(NOW) - pd.Timedelta(hours=age_h)
+    upsert(con, "raw.intensity_national", one_period(last), ("period_from",), "r0")
+    run = {"run_id": "r1", "rows_loaded": 0}
+    pipeline.flag_stale_actuals(con, NOW, run)
+    flagged = [w for w in run.get("warnings", []) if w.startswith("actuals_stale:")]
+    assert bool(flagged) == stale
+
+
+def test_no_national_actuals_at_all_is_stale(con):
+    run = {"run_id": "r1", "rows_loaded": 0}
+    pipeline.flag_stale_actuals(con, NOW, run)
+    assert run["warnings"][0].startswith("actuals_stale:")

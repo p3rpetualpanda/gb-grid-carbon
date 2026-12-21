@@ -185,6 +185,24 @@ def _flag_short_official(official: pd.DataFrame, run: dict) -> None:
         )
 
 
+# NESO's Carbon Intensity API can stop publishing for days (19-21 Dec 2026). The run goes on and
+# the forecast drops its actual-based inputs (forecast.ACTUALS_MAX_AGE); this warning lets
+# check-warnings turn the workflow red if it lasts.
+ACTUALS_MAX_AGE = timedelta(hours=6)
+
+
+def flag_stale_actuals(con: duckdb.DuckDBPyConnection, now: datetime, run: dict) -> None:
+    newest = con.execute(
+        "SELECT max(period_from) FROM raw.intensity_national WHERE actual IS NOT NULL"
+    ).fetchone()[0]
+    now = floor_half_hour(ensure_utc(now))
+    if newest is None or now - ensure_utc(newest) > ACTUALS_MAX_AGE:
+        log.warning("national actuals stale: newest %s", newest)
+        run.setdefault("warnings", []).append(
+            f"actuals_stale: NESO's newest national actual is {newest} (checked {now.isoformat()})"
+        )
+
+
 def snapshot_forecasts(
     con: duckdb.DuckDBPyConnection, client: ApiClient, now: datetime, run: dict
 ) -> int:
