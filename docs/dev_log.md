@@ -686,3 +686,8 @@ and the baselines unchanged). README, showcase and the dashboard caption updated
 - Not measured yet: how much accuracy the no-actuals model loses. Expect most of it at short
   leads, where the last actual carries the most weight. Next backtest: add it as a variant
   (`backtest(variants=...)`) to put a number on it.
+- Same evening: a lasting NESO outage no longer turns runs red. `check-warnings` prints
+  `official_forecast_short` and `actuals_stale` as a yellow GitHub annotation and exits 0; any
+  other repeated skip still fails. The fallback handles the outage, and a run that stays red for
+  something we can't fix teaches us to ignore red. The cost: no email for a long NESO outage, only
+  the annotation and the dashboard caption.

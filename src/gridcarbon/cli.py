@@ -166,6 +166,10 @@ def status() -> None:
         typer.echo("  " + " | ".join("" if v is None else str(v) for v in row))
 
 
+# Warnings from an upstream NESO outage that the pipeline works around (pipeline.py).
+NESO_OUTAGE_WARNINGS = {"official_forecast_short", "actuals_stale"}
+
+
 @app.command("check-warnings")
 def check_warnings(
     runs: Annotated[int, typer.Option(help="Look at this many latest incremental runs.")] = 3,
@@ -185,9 +189,15 @@ def check_warnings(
         typer.echo(f"Only {len(rows)} runs so far; need {runs}.")
         return
     skipped = [{w.split(":")[0] for w in (error or "").split("; ") if w} for (error,) in rows]
-    repeated = sorted(set.intersection(*skipped))
-    if repeated:
-        typer.echo(f"Skipped in each of the last {runs} runs: {', '.join(repeated)}")
+    repeated = set.intersection(*skipped)
+    # A NESO Carbon Intensity API outage (19-21 Dec 2026) is handled: the forecast runs without
+    # it. Show it as a yellow GitHub annotation; red is kept for what needs a fix on our side.
+    outage = sorted(repeated & NESO_OUTAGE_WARNINGS)
+    if outage:
+        typer.echo(f"::warning::NESO outage in each of the last {runs} runs: {', '.join(outage)}")
+    broken = sorted(repeated - NESO_OUTAGE_WARNINGS)
+    if broken:
+        typer.echo(f"Skipped in each of the last {runs} runs: {', '.join(broken)}")
         raise typer.Exit(1)
     typer.echo(f"No dataset skipped in each of the last {runs} runs.")
 
