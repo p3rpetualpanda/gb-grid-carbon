@@ -210,8 +210,8 @@ def snapshot_forecasts(
     official = ci.fetch_official_forecast(client, now)
     if official.empty:
         # NESO's forecast is our benchmark, not a model input: on 19 Dec 2026 it came back empty
-        # for hours and failing here stopped dbt and our forecast too. Warn (check-warnings annotates
-        # the workflow if it repeats) and carry on.
+        # for hours and failing here stopped dbt and our forecast too. Warn (and check-warnings
+        # annotates the workflow if it repeats) and carry on.
         log.warning("official forecast snapshot came back empty")
         run.setdefault("warnings", []).append(
             f"official_forecast_short: NESO's forecast came back empty at "
