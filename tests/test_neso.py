@@ -275,11 +275,35 @@ def test_fetch_wind_14d_fails_if_the_layout_changes(client):
 
 
 @responses.activate
-def test_fetch_embedded_fails_when_a_year_has_no_archive(client):
-    # Early January, before NESO publishes the new year's archive: loading only December's
-    # vintages would leave a silent gap.
+@pytest.mark.parametrize("newest", ["2024-12-31T22:59:30", None])
+def test_fetch_embedded_fails_when_a_year_is_in_no_archive(client, newest):
+    # Early January, no archive for the new year and last year's has stopped: loading only
+    # December's vintages would leave a silent gap.
     responses.add(responses.GET, f"{neso.API_URL}/package_show", json=EMBEDDED_PACKAGE)
     add_fields()
-    add_sql()
+    add_sql([{"newest": newest}])
     with pytest.raises(ValueError, match="2025"):
         neso.fetch_embedded_forecast(client, utc(2024, 12, 30), utc(2025, 1, 2))
+
+
+@responses.activate
+@pytest.mark.parametrize("start", [utc(2024, 12, 30), utc(2025, 1, 1)])
+def test_fetch_embedded_reads_a_new_year_from_last_years_archive(client, start):
+    # 1 Jan 2027: NESO kept appending to "Archive 2026" and had no 2027 file.
+    responses.add(responses.GET, f"{neso.API_URL}/package_show", json=EMBEDDED_PACKAGE)
+    add_fields()
+    row = {
+        "Forecast_Datetime": "2025-01-01T13:59:09",
+        "DATE_GMT": "2025-01-01T00:00:00",
+        "TIME_GMT": "16:00",
+        "EMBEDDED_WIND_FORECAST": 1320,
+        "EMBEDDED_WIND_CAPACITY": 6417,
+        "EMBEDDED_SOLAR_FORECAST": 648,
+        "EMBEDDED_SOLAR_CAPACITY": 22126,
+    }
+    add_sql([{"newest": "2025-01-01T13:59:09"}], [row])
+    df = neso.fetch_embedded_forecast(client, start, utc(2025, 1, 2))
+    assert df["issued_at"].tolist() == [utc(2025, 1, 1, 13, 59, 9)]
+    sqls = sql_queries()
+    assert len(sqls) == 3  # newest vintage, the data page, the empty page: archive read once
+    assert all("emb-2024" in s for s in sqls)

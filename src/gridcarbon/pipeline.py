@@ -170,7 +170,7 @@ def load_incremental(
 
 # NESO's fw48h normally has 96 half-hours. On 19 Dec 2026 it stopped ~6 h out and the run was
 # green. A short one is still loaded (it cannot be re-fetched) but goes in run["warnings"], so
-# check-warnings fails the workflow if it repeats.
+# check-warnings annotates the workflow if it repeats.
 MIN_OFFICIAL_HOURS = 24
 
 
@@ -187,7 +187,7 @@ def _flag_short_official(official: pd.DataFrame, run: dict) -> None:
 
 # NESO's Carbon Intensity API can stop publishing for days (19-21 Dec 2026). The run goes on and
 # the forecast drops its actual-based inputs (forecast.ACTUALS_MAX_AGE); this warning lets
-# check-warnings turn the workflow red if it lasts.
+# check-warnings annotate the workflow if it lasts.
 ACTUALS_MAX_AGE = timedelta(hours=6)
 
 
@@ -210,7 +210,7 @@ def snapshot_forecasts(
     official = ci.fetch_official_forecast(client, now)
     if official.empty:
         # NESO's forecast is our benchmark, not a model input: on 19 Dec 2026 it came back empty
-        # for hours and failing here stopped dbt and our forecast too. Warn (check-warnings fails
+        # for hours and failing here stopped dbt and our forecast too. Warn (check-warnings annotates
         # the workflow if it repeats) and carry on.
         log.warning("official forecast snapshot came back empty")
         run.setdefault("warnings", []).append(
