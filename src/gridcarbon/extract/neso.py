@@ -100,12 +100,21 @@ def _wind_resources(client: ApiClient) -> list[str]:
     return _with_vintages(client, ids, "Forecast_Timestamp")
 
 
+def _newest_vintage(client: ApiClient, resource_id: str, ts_col: str) -> pd.Timestamp | None:
+    sql = f'SELECT max("{ts_col}") AS newest FROM "{resource_id}"'
+    records = _get(client, "datastore_search_sql", {"sql": sql})["result"]["records"]
+    newest = records[0]["newest"] if records else None
+    return _utc([newest])[0] if newest else None
+
+
 def _embedded_resources(client: ApiClient, start: datetime, end: datetime) -> list[str]:
-    """Yearly archives overlapping [start, end), plus any undated file that has vintages."""
+    """Yearly archives overlapping [start, end), plus any undated file that has vintages. A year
+    with no archive of its own is read from the one before, if NESO is still adding to that."""
     years = set(range(start.year, (end - timedelta(seconds=1)).year + 1))
-    ids, undated, covered = [], [], set()
+    ids, undated, covered, archives = [], [], set(), {}
     for r in _resources(client, EMBEDDED_PACKAGE):
         named = {int(y) for y in re.findall(r"\b(20\d\d)\b", r["name"])}
+        archives |= dict.fromkeys(named, r["id"])
         if not named:
             undated.append(r["id"])
         elif named & years:
@@ -113,11 +122,17 @@ def _embedded_resources(client: ApiClient, start: datetime, end: datetime) -> li
         else:
             continue
         ids.append(r["id"])
-    kept = _with_vintages(client, ids, "Forecast_Datetime")
-    # A new year's archive can lag its first forecasts: fail rather than leave a silent gap.
-    if years - covered and not set(kept) & set(undated):
-        raise ValueError(f"no NESO embedded archive for {sorted(years - covered)}")
-    return kept
+    # A new year's file can come months late (2026's was created on 31 March); until then NESO
+    # adds to last year's. If that has no vintage from the new year: fail, don't leave a silent gap.
+    if not any(_has_field(client, i, "Forecast_Datetime") for i in undated):
+        for year in sorted(years - covered):
+            last = archives.get(year - 1)
+            newest = _newest_vintage(client, last, "Forecast_Datetime") if last else None
+            if newest is None or newest.year < year:
+                raise ValueError(f"no NESO embedded archive for {year}")
+            if last not in ids:
+                ids.append(last)
+    return _with_vintages(client, ids, "Forecast_Datetime")
 
 
 def _sql_rows(

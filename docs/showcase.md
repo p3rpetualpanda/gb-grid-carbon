@@ -65,8 +65,10 @@ an outage.
 
 **What happens if the API is down for a day?**
 Retries with backoff for transient errors; if the run still fails it's logged in
-`meta.pipeline_runs` and GitHub emails me. The next run's look-back window fills the gap, and dbt
-source freshness fails the build after 24 h without new data. The weak spot is the trigger: since
+`meta.pipeline_runs` and GitHub emails me. The next run's look-back window fills the gap. If NESO
+stops publishing, the run carries on: source freshness only warns on NESO's feeds, and the forecast
+drops the inputs it is missing and says so in its label. Weather is different: dbt source freshness
+fails the build when a weather feed gets too old. The weak spot is the trigger: since
 1 Nov only cron-job.org starts the pipeline (every 3 h, to stay inside MotherDuck's free tier).
 cron-job.org emails me when its trigger call fails, and if the trigger goes silent a watchdog
 workflow fails (and GitHub emails me) after 7 h without a successful run. The dashboard's "last

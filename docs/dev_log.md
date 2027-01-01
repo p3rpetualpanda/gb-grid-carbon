@@ -691,3 +691,20 @@ and the baselines unchanged). README, showcase and the dashboard caption updated
   other repeated skip still fails. The fallback handles the outage, and a run that stays red for
   something we can't fix teaches us to ignore red. The cost: no email for a long NESO outage, only
   the annotation and the dashboard caption.
+
+## 1 Jan 2027: no NESO embedded archive for the new year
+
+- From 06:17 UTC on 1 Jan every run was red, on the `health` job only: an optional dataset had been
+  skipped three times in a row. NESO had no "Archive 2027" embedded file and was still adding 2027
+  vintages to "Archive 2026" (checked live: newest 13:59 on 1 Jan). Our code picked archives by the
+  year in their name, so it refused any window touching 2027.
+- A year with no archive of its own is now read from the previous year's, but only if that file
+  already holds a vintage from the new year; otherwise it still fails, so a real gap is not silent.
+  The check looks at the whole file, not the window: a short window between hourly vintages can be
+  empty when nothing is wrong.
+- Why not wait for NESO: the 2026 file was only created on 31 March 2026. Without embedded vintages
+  under 6 h old, the live forecast runs as `-fallback`.
+- No backfill needed: the next run starts from the last loaded vintage, less the look-back.
+- Docs brought into line with #65 to #68: README and showcase still described the old freshness
+  failure, comments still said a NESO outage turns runs red, and the data dictionary listed 7 of
+  the 15 weather points.

@@ -1,6 +1,7 @@
 # Data dictionary
 
-All facts below were verified against the live APIs on 2026-10-12 (see `docs/dev_log.md`).
+Facts below were verified against the live APIs on 2026-10-12, and the NESO embedded archive again on
+2027-01-01 (see `docs/dev_log.md`).
 **All timestamps are UTC.** Conversion to UK local time (`Europe/London`) happens only in dbt.
 
 ## Sources
@@ -59,6 +60,16 @@ Weather points (`src/gridcarbon/extract/weather.py`):
 | birmingham | 52.49, -1.89 | demand |
 | london | 51.51, -0.13 | demand, solar |
 | south_england_solar | 51.06, -1.80 | solar farms |
+| moray_firth_offshore | 58.10, -2.95 | offshore wind (Beatrice, Moray E/W) |
+| forth_offshore | 56.55, -1.85 | offshore wind (Seagreen, Neart na Gaoithe) |
+| dogger_bank_offshore | 54.85, 1.80 | offshore wind (Dogger Bank) |
+| irish_sea_offshore | 54.05, -3.55 | offshore wind (Walney, West of Duddon) |
+| lincs_offshore | 53.35, 0.95 | offshore wind (Triton Knoll, Race Bank) |
+| east_anglia_offshore | 52.10, 2.20 | offshore wind (East Anglia, Gabbard) |
+| thames_offshore | 51.64, 1.55 | offshore wind (London Array) |
+| southern_uplands | 55.40, -3.55 | onshore wind (Clyde area) |
+
+Observed weather covers the first 7 points only; the forecast tables cover all 15.
 
 ### NESO Data Portal, `https://api.neso.energy/api/3/action` (CKAN)
 Free, no key. Licence: NESO Open Data Licence. Rows are read with `datastore_search_sql`, filtered
@@ -68,7 +79,7 @@ on each forecast's own timestamp, and only targets up to 3 days after issue are 
 |---|---|---|---|
 | `day-ahead-wind-forecast` | half-hour × forecast vintage, transmission-connected wind (MW) | 2022 → now | Since mid-2026 each vintage is stamped 08:45 and covers that day only. The archive has empty weeks: Jun–Sep 2023, Oct–Nov 2025 (4 weeks), Jan 2026 (1) and May 2026 (5). |
 | `14-days-ahead-wind-forecasts` | half-hour, transmission-connected wind (MW), **latest vintage only** | snapshotted each run from 18 Oct 2026 | `Datetime` and `ForecastDateTime` are UTC (checked across the October clock change: 50 settlement periods). |
-| `embedded-wind-and-solar-forecasts` | half-hour × vintage, wind and solar on local networks (MW) | 2022 → now | `TIME_GMT` is the **end** of the half-hour. Only the yearly archives carry the issue time. |
+| `embedded-wind-and-solar-forecasts` | half-hour × vintage, wind and solar on local networks (MW) | 2022 → now | `TIME_GMT` is the **end** of the half-hour. Only the yearly archives carry the issue time. A new year's file can be months late (2026's was created on 31 March); until then NESO adds to the previous year's, so 2027 vintages are in "Archive 2026". |
 
 ## Warehouse: `raw` schema
 
@@ -95,7 +106,7 @@ does not publish the exact issue time, so this is the honest "what was known at 
 
 | Table | Columns |
 |---|---|
-| `ml.model_forecasts` | **issued_at, period_from**, lead INT (1-96 half-hours), yhat DOUBLE (published forecast), model_version, yhat_base DOUBLE, base_version, + lineage |
+| `ml.model_forecasts` | **issued_at, period_from**, lead INT (1-96 half-hours), yhat DOUBLE (published forecast), model_version (`-fallback` = NESO or wind-point inputs missing, `-no-actuals` = NESO actuals over 6 h old), yhat_base DOUBLE, base_version, + lineage |
 
 `yhat_base` / `base_version` are the stage-1 model's forecast and version before any later
 correction step. Today they equal `yhat` / `model_version`; they are stored separately so error

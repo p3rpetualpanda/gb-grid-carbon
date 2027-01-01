@@ -84,8 +84,10 @@ targets lack it.
 wind-farm clusters plus the 3 original wind points), each a separate input, cut it again to the
 figure above: a GB average hides calm in one cluster while another blows. If NESO's feed stalls or
 a wind point is missing from the weather snapshot, the pipeline falls back to the model without
-those inputs and labels the forecasts `lgbm-direct-v4.1-fallback`. A NESO portal failure or stale
-NESO data only warns; it never stops the scheduled run.
+those inputs and labels the forecasts `lgbm-direct-v4.1-fallback`. If NESO's actuals stop for more
+than 6 h, it runs without the actual-based inputs and adds `-no-actuals` to the label. A NESO portal
+failure or stale NESO data never stops the scheduled run: the forecast is still published. If a NESO
+portal dataset fails to load in three runs in a row, a separate `health` job turns the run red.
 
 ## The dashboard
 
@@ -136,7 +138,7 @@ Found by running against the real APIs, not by unit tests (full write-up in
 |---|---|---|
 | 1 | Scaffold, tooling, CI | ✅ Done |
 | 2 | Live API exploration → `docs/data_dictionary.md` | ✅ Done |
-| 3 | Extraction + idempotent loading + backfill (offline tests; 146 pass across the repo now) | ✅ Done |
+| 3 | Extraction + idempotent loading + backfill (offline tests; 169 pass across the repo now) | ✅ Done |
 | 4 | MotherDuck cloud warehouse (same code, `DB_TARGET=motherduck`) | ✅ Done |
 | 5 | dbt models (staging → marts) + 28 data tests | ✅ Done |
 | 6 | Scheduled GitHub Actions pipeline (every 3 h) + dbt docs site | ✅ Live |
@@ -185,6 +187,7 @@ token in `.env` and run any command with `DB_TARGET=motherduck` (PowerShell:
 | `gridcarbon incremental` | Re-fetch from (latest row − 3 days) to now for every dataset, and snapshot the live forecasts |
 | `gridcarbon predict` | Train on all history and write the next 48 h forecast to `ml.model_forecasts` (needs `.[ml]`) |
 | `gridcarbon status` | Row counts, time coverage and the latest runs |
+| `gridcarbon check-warnings [--runs 3]` | Exit 1 if the same dataset was skipped in each of the last runs (a NESO outage we work around only warns) |
 | `python analysis/findings.py` | Regenerate `docs/findings.md` + charts from the marts (needs `.[analysis]`) |
 | `python analysis/backtest.py` | Re-run the 12-month backtest → `docs/backtest.md` + `docs/backtest_results.json` (~30 s) |
 | `python scripts/update_backtest_docs.py` | Copy the latest backtest numbers into this README and `docs/showcase.md` |

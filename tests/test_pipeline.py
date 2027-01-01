@@ -207,7 +207,7 @@ def test_snapshot_forecasts_flag_a_short_official_forecast(con, monkeypatch, hou
 
 def test_empty_official_forecast_is_a_warning_and_the_run_goes_on(con, monkeypatch):
     # 19 Dec 2026: NESO's fw48h went from ~6 h to empty and every run failed before dbt and the
-    # forecast. NESO is only our benchmark, so record it (check-warnings fails if it repeats).
+    # forecast. NESO is only our benchmark, so record it (check-warnings annotates a repeat).
     monkeypatch.setattr(
         pipeline.ci, "fetch_official_forecast", lambda c, now: official_snapshot(NOW, 1).iloc[0:0]
     )
@@ -223,7 +223,7 @@ def test_empty_official_forecast_is_a_warning_and_the_run_goes_on(con, monkeypat
 @pytest.mark.parametrize(("age_h", "stale"), [(2, False), (6, False), (6.5, True), (50, True)])
 def test_stale_national_actuals_are_a_warning(con, age_h, stale):
     # NESO's Carbon Intensity API froze from 19 Dec 2026 18:00 UTC; the run goes on (the forecast
-    # drops its actual inputs) but check-warnings turns it red if it lasts.
+    # drops its actual inputs) and check-warnings annotates it if it lasts.
     last = floor_half_hour(NOW) - pd.Timedelta(hours=age_h)
     upsert(con, "raw.intensity_national", one_period(last), ("period_from",), "r0")
     run = {"run_id": "r1", "rows_loaded": 0}
